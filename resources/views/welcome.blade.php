@@ -887,6 +887,82 @@
                 box-shadow: none;
             }
         }
+        /* ==================================================================
+           Public homepage only: floating scroll cue.
+           Pinned to the bottom-right corner. The masked HOWSEY badge and the
+           portal PWA install button both sit on the left, so this corner is
+           free. Each tap moves one screen; the chevron flips to point up once
+           the page bottom is reached. Scoped to .hp-body so company portal
+           pages, which never receive that class, are unaffected.
+           ================================================================== */
+        .hp-body .hp-scroll-cue {
+            position: fixed;
+            right: 1.25rem;
+            bottom: 1.25rem;
+            z-index: 1030;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            width: 3rem;
+            height: 3rem;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: var(--brand-primary);
+            color: var(--on-brand);
+            box-shadow: 0 0.6rem 1.4rem rgba(18, 10, 29, 0.3);
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Only revealed once there is genuinely something to scroll to. */
+        .hp-body .hp-scroll-cue.is-visible {
+            display: inline-flex;
+        }
+        .hp-body .hp-scroll-cue:hover,
+        .hp-body .hp-scroll-cue:focus-visible {
+            background: var(--brand-primary-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 0.9rem 1.8rem rgba(18, 10, 29, 0.38);
+        }
+        .hp-body .hp-scroll-cue:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 2px;
+        }
+        .hp-body .hp-scroll-cue i {
+            font-size: 1.35rem;
+            line-height: 1;
+            transition: transform 0.25s ease;
+        }
+        /* The icon is always a chevron-down; pointing up is a half turn. */
+        .hp-body .hp-scroll-cue.is-up i {
+            transform: rotate(180deg);
+        }
+        /* Soft nudge downwards while there is still page left to reveal. */
+        .hp-body .hp-scroll-cue.is-down i {
+            animation: hp-scroll-cue-nudge 1.8s ease-in-out infinite;
+        }
+        @keyframes hp-scroll-cue-nudge {
+            0%, 100% { transform: translateY(-2px); }
+            50% { transform: translateY(3px); }
+        }
+        @media (max-width: 575.98px) {
+            .hp-body .hp-scroll-cue {
+                right: 1rem;
+                bottom: 1rem;
+                width: 2.75rem;
+                height: 2.75rem;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .hp-body .hp-scroll-cue,
+            .hp-body .hp-scroll-cue i {
+                transition: none;
+            }
+            .hp-body .hp-scroll-cue.is-down i {
+                animation: none;
+            }
+        }
     </style>
 </head>
 <body class="{{ $isMainHowseyHome ? 'hp-body' : '' }}">
@@ -1752,6 +1828,101 @@
 
                     window.alert('To install this app, use your browser menu and choose Install App or Add to Home Screen.');
                 });
+            })();
+        </script>
+    @endif
+
+    @if($isMainHowseyHome)
+        {{-- Floating scroll cue (public homepage only). --}}
+        <button type="button" class="hp-scroll-cue" id="hpScrollCue" aria-label="Scroll down" title="Scroll down">
+            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+        </button>
+
+        <script>
+            (function () {
+                const cue = document.getElementById('hpScrollCue');
+
+                if (!cue) {
+                    return;
+                }
+
+                const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+                const scrollRoot = document.scrollingElement || document.documentElement;
+                // Mobile browser chrome and sub-pixel rounding make an exact
+                // edge match unreliable, so treat "a few pixels away" as the edge.
+                const EDGE_TOLERANCE = 4;
+
+                // The cue points down by default and turns to "up" once the bottom
+                // is reached. The direction then holds until the top is reached
+                // again, so following a tap from the bottom keeps travelling
+                // upwards instead of bouncing back the moment the bottom is left.
+                let direction = 'down';
+
+                function distanceToBottom() {
+                    return scrollRoot.scrollHeight - scrollRoot.clientHeight - scrollRoot.scrollTop;
+                }
+
+                function atBottom() {
+                    return distanceToBottom() <= EDGE_TOLERANCE;
+                }
+
+                function atTop() {
+                    return scrollRoot.scrollTop <= EDGE_TOLERANCE;
+                }
+
+                function isScrollable() {
+                    return scrollRoot.scrollHeight - scrollRoot.clientHeight > EDGE_TOLERANCE;
+                }
+
+                function render() {
+                    if (!isScrollable()) {
+                        cue.classList.remove('is-visible', 'is-up', 'is-down');
+                        return;
+                    }
+
+                    if (atBottom()) {
+                        direction = 'up';
+                    } else if (atTop()) {
+                        direction = 'down';
+                    }
+
+                    const label = direction === 'up' ? 'Back to top' : 'Scroll down';
+
+                    cue.classList.add('is-visible');
+                    cue.classList.toggle('is-up', direction === 'up');
+                    cue.classList.toggle('is-down', direction === 'down');
+                    cue.setAttribute('aria-label', label);
+                    cue.setAttribute('title', label);
+                }
+
+                cue.addEventListener('click', function () {
+                    // Leave a sliver of overlap so the reader keeps their place.
+                    const step = Math.round(scrollRoot.clientHeight * 0.9);
+
+                    window.scrollBy({
+                        top: direction === 'up' ? -step : step,
+                        behavior: reduceMotion.matches ? 'auto' : 'smooth'
+                    });
+                });
+
+                let frame = null;
+
+                function queueRender() {
+                    if (frame !== null) {
+                        return;
+                    }
+
+                    frame = window.requestAnimationFrame(function () {
+                        frame = null;
+                        render();
+                    });
+                }
+
+                window.addEventListener('scroll', queueRender, { passive: true });
+                window.addEventListener('resize', queueRender);
+                window.addEventListener('load', queueRender);
+
+                render();
             })();
         </script>
     @endif
