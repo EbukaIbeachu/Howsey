@@ -1514,8 +1514,8 @@
                         <h3>Email us</h3>
                         <p class="mb-3">Email is our current contact channel. Send your questions to the address below and we will respond with the information you need. There is no enquiry form yet.</p>
                         <div class="d-flex flex-wrap justify-content-center gap-2">
-                            <a href="mailto:howsey455@gmail.com" class="btn btn-custom">
-                                <i class="bi bi-envelope me-1" aria-hidden="true"></i> howsey455@gmail.com
+                            <a href="mailto:services@howsey.site" class="btn btn-custom">
+                                <i class="bi bi-envelope me-1" aria-hidden="true"></i> services@howsey.site
                             </a>
                             <a href="https://instagram.com/howsey.site" target="_blank" rel="noopener noreferrer" class="btn btn-custom">
                                 <i class="bi bi-instagram me-1" aria-hidden="true"></i> Follow HOWSEY on Instagram
