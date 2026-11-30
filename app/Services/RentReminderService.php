@@ -89,66 +89,109 @@ class RentReminderService
             return ['milestones' => 0, 'messages' => 0];
         }
 
-        $deltas = $this->applicableDeltas($rent);
         $dueDateDay = $dueDate->copy()->startOfDay();
         $daysDelta = (int) $dueDateDay->diffInDays($today, false); // +ve = overdue, -ve = before due
-
-        if (! in_array($daysDelta, $deltas, true)) {
-            return ['milestones' => 0, 'messages' => 0];
-        }
-
-        $milestone = $this->milestoneKey($daysDelta);
-
-        // Start level: skip any milestone that comes before the configured starting point.
-        $startMilestone = $rent->tenant->rent_reminders_start_milestone;
-        if ($startMilestone) {
-            $start = self::milestoneByKey($startMilestone);
-            $current = self::milestoneByKey($milestone);
-            if ($start && $current && $current['weight'] < $start['weight']) {
-                return ['milestones' => 0, 'messages' => 0];
-            }
-        }
-
         $dueDateString = $dueDateDay->toDateString();
 
-        // Idempotency: never send the same milestone twice for the same due date.
-        if (RentReminder::where('rent_id', $rent->id)
-            ->whereDate('due_date', $dueDateString)
-            ->where('milestone', $milestone)
-            ->exists()
-        ) {
-            return ['milestones' => 0, 'messages' => 0];
+        $startMilestone = $rent->tenant->rent_reminders_start_milestone;
+        $startWeight = ($startMilestone && ($start = self::milestoneByKey($startMilestone)))
+            ? $start['weight']
+            : null;
+
+        $tenancyStart = optional($rent->start_date)->copy()->startOfDay();
+
+        $milestonesSent = 0;
+        $messagesSent = 0;
+
+        // Catch up on every milestone whose scheduled day has already arrived but has
+        // not been delivered yet. Matching only the exact day would silently drop a
+        // reminder whenever the scheduler misses a run, so instead we replay the whole
+        // sequence up to today; the ledger keeps this idempotent.
+        foreach ($this->applicableDeltas($rent) as $delta) {
+            // The milestone's scheduled day is still in the future.
+            if ($delta > $daysDelta) {
+                continue;
+            }
+
+            $milestone = $this->milestoneKey($delta);
+
+            // Start level: skip any milestone that comes before the configured floor.
+            if ($startWeight !== null) {
+                $current = self::milestoneByKey($milestone);
+                if ($current && $current['weight'] < $startWeight) {
+                    continue;
+                }
+            }
+
+            $scheduledAt = $dueDateDay->copy()->addDays($delta);
+
+            // Never date a reminder before the tenancy itself began.
+            if ($tenancyStart && $scheduledAt->lt($tenancyStart)) {
+                continue;
+            }
+
+            // Idempotency: never send the same milestone twice for the same due date.
+            if (RentReminder::where('rent_id', $rent->id)
+                ->whereDate('due_date', $dueDateString)
+                ->where('milestone', $milestone)
+                ->exists()
+            ) {
+                continue;
+            }
+
+            $messagesSent += $this->sendMilestone($rent, $milestone, $delta, $dueDateDay, $dueDateString, $scheduledAt);
+            $milestonesSent++;
         }
 
+        return ['milestones' => $milestonesSent, 'messages' => $messagesSent];
+    }
+
+    /**
+     * Deliver a single milestone to every recipient and record it in the ledger.
+     * Messages and their notifications are stamped with the milestone's scheduled
+     * date so a catch-up delivery still reads in the correct chronological order.
+     */
+    private function sendMilestone(Rent $rent, string $milestone, int $delta, Carbon $dueDateDay, string $dueDateString, Carbon $scheduledAt): int
+    {
         $sender = $this->resolveSender($rent);
         if (! $sender) {
             Log::warning('No admin/manager sender available for rent reminder', ['rent_id' => $rent->id]);
-            return ['milestones' => 0, 'messages' => 0];
+            return 0;
         }
 
         $recipients = $this->resolveRecipients($rent);
         if (empty($recipients)) {
-            return ['milestones' => 0, 'messages' => 0];
+            return 0;
         }
 
         $sentTo = [];
         $messagesSent = 0;
 
-        DB::transaction(function () use ($rent, $milestone, $dueDateDay, $dueDateString, $sender, $recipients, $daysDelta, &$sentTo, &$messagesSent) {
+        DB::transaction(function () use ($rent, $milestone, $dueDateDay, $dueDateString, $sender, $recipients, $delta, $scheduledAt, &$sentTo, &$messagesSent) {
             foreach ($recipients as $recipient) {
-                $body = $this->buildBody($recipient['type'], $rent, $daysDelta, $dueDateString);
+                $body = $this->buildBody($recipient['type'], $rent, $delta, $dueDateString);
 
-                $message = Message::create([
+                $message = new Message([
                     'sender_id' => $sender->id,
                     'recipient_id' => $recipient['user']->id,
                     'body' => $body,
                 ]);
+                $message->created_at = $scheduledAt;
+                $message->updated_at = $scheduledAt;
+                $message->save();
 
                 $recipient['user']->notify(new NewMessageNotification(
                     $sender->name ?? 'System',
                     $body,
                     $message->id
                 ));
+
+                // Keep the notification timeline aligned with the message.
+                DB::table('notifications')
+                    ->where('notifiable_type', $recipient['user']->getMorphClass())
+                    ->where('notifiable_id', $recipient['user']->getKey())
+                    ->where('data->message_id', $message->id)
+                    ->update(['created_at' => $scheduledAt, 'updated_at' => $scheduledAt]);
 
                 $sentTo[] = $recipient['user']->id;
                 $messagesSent++;
@@ -160,11 +203,11 @@ class RentReminderService
                 'due_date' => $dueDateDay,
                 'milestone' => $milestone,
                 'sent_to' => array_values(array_unique($sentTo)),
-                'sent_at' => now(),
+                'sent_at' => $scheduledAt,
             ]);
         });
 
-        return ['milestones' => 1, 'messages' => $messagesSent];
+        return $messagesSent;
     }
 
     private function applicableDeltas(Rent $rent): array
