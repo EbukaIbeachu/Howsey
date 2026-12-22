@@ -196,7 +196,7 @@
             </tr>
             <tr>
                 <td class="label">Next Due Date</td>
-                <td>{{ $rent && $rent->next_due_date ? $rent->next_due_date->format('F d, Y') : '—' }}</td>
+                <td>{{ $nextDueDate ? $nextDueDate->format('F d, Y') : '—' }}</td>
             </tr>
         </table>
     @endif

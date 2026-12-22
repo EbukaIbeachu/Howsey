@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
+use App\Models\Rent;
 use App\Models\Tenant;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf as PdfFacade;
@@ -40,6 +41,7 @@ class AccountInfoController extends Controller
             'building' => optional($tenant->unit)->building,
             'unit' => $tenant->unit,
             'rent' => $this->activeRent($tenant),
+            'nextDueDate' => $this->cappedNextDueDate($this->activeRent($tenant)),
         ];
 
         return $this->renderPdf($data, 'Account_Info_'.$this->safeName($data['displayName']));
@@ -81,6 +83,7 @@ class AccountInfoController extends Controller
                 'building' => optional($tenant->unit)->building,
                 'unit' => $tenant->unit,
                 'rent' => $this->activeRent($tenant),
+                'nextDueDate' => $this->cappedNextDueDate($this->activeRent($tenant)),
             ];
 
             return $this->renderPdf($data, 'Account_Info_'.$this->safeName($data['displayName']));
@@ -108,6 +111,24 @@ class AccountInfoController extends Controller
     {
         return $tenant->rents->firstWhere('status', 'ACTIVE')
             ?? $tenant->rents->sortByDesc('start_date')->first();
+    }
+
+    /**
+     * The next due date based on the rent's interval, but never past the
+     * tenancy end. A fully-paid fixed-term tenancy therefore shows its end
+     * date instead of a date beyond the lease.
+     */
+    private function cappedNextDueDate(?Rent $rent)
+    {
+        $next = optional($rent)->next_due_date;
+
+        if (! $next) {
+            return null;
+        }
+
+        $tenancyEnd = optional($rent)->end_date;
+
+        return ($tenancyEnd && $next->gt($tenancyEnd)) ? $tenancyEnd->copy() : $next;
     }
 
     private function renderPdf(array $data, string $filename)
