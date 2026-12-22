@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AccountInfoController;
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BuildingController;
@@ -510,6 +511,7 @@ Route::middleware(['auth', 'prevent-back-history', 'company.subscription.active'
 
     // User Status Toggle
     Route::post('users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
+    Route::get('users/{user}/account-info', [AccountInfoController::class, 'forUser'])->name('users.account-info');
 
     Route::resource('users', UserController::class);
     Route::resource('roles', RoleController::class);
@@ -521,6 +523,7 @@ Route::middleware(['auth', 'prevent-back-history', 'company.subscription.active'
     Route::post('tenants/{tenant}/evict', [TenantController::class, 'evict'])->name('tenants.evict');
     Route::get('tenants/{tenant}/eviction-export', [TenantController::class, 'downloadEvictionExport'])->name('tenants.eviction-export');
     Route::post('tenants/{tenant}/reminder-settings', [TenantController::class, 'updateReminderSettings'])->name('tenants.reminder-settings');
+    Route::get('tenants/{tenant}/account-info', [AccountInfoController::class, 'forTenant'])->name('tenants.account-info');
     Route::resource('tenants', TenantController::class);
     Route::get('rents/expired-leases', [RentController::class, 'expiredLeases'])->name('rents.expired-leases');
     Route::resource('rents', RentController::class);

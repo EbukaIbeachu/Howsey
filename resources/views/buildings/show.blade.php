@@ -467,9 +467,16 @@
                                         <span class="badge bg-success">Active</span>
                                     </td>
                                     <td>
-                                        <a href="{{ route('tenants.show', $tenant) }}" class="btn btn-sm btn-outline-primary">
-                                            <span class="d-none d-md-inline">View Profile</span><span class="d-inline d-md-none">View</span>
-                                        </a>
+                                        <div class="btn-group btn-group-sm">
+                                            <a href="{{ route('tenants.show', $tenant) }}" class="btn btn-sm btn-outline-primary">
+                                                <span class="d-none d-md-inline">View Profile</span><span class="d-inline d-md-none">View</span>
+                                            </a>
+                                            @if(auth()->user()->hasPermission('tenants.view'))
+                                                <a href="{{ route('tenants.account-info', $tenant) }}" class="btn btn-sm btn-outline-success" title="Download Account Info">
+                                                    <i class="bi bi-download"></i><span class="d-none d-md-inline"> Account Info</span>
+                                                </a>
+                                            @endif
+                                        </div>
                                     </td>
                                 </tr>
                                 @empty

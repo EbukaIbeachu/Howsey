@@ -53,6 +53,9 @@
                                         </button>
                                     </form>
                                 @endif
+                                <a href="{{ route('users.account-info', $user) }}" class="btn btn-sm btn-outline-success" title="Download Account Info">
+                                    <i class="bi bi-download"></i>
+                                </a>
                                 <a href="{{ route('users.edit', $user) }}" class="btn btn-sm btn-outline-secondary">
                                     <i class="bi bi-pencil"></i>
                                 </a>
