@@ -237,9 +237,13 @@ class Rent extends Model
             return null;
         }
 
-        $cyclesPaid = floor($this->total_paid / $this->annual_amount);
+        // Count a cycle as billed as soon as any payment is recorded against
+        // it, so a partly-paid cycle still advances the next due date (ceil).
+        // A tenant who paid 2m of a 3m yearly rent is therefore due again the
+        // following year rather than showing the tenancy start date.
+        $cyclesBilled = ceil($this->total_paid / $this->annual_amount);
 
-        return $this->advanceCycle($this->start_date->copy(), (int) $cyclesPaid);
+        return $this->advanceCycle($this->start_date->copy(), (int) $cyclesBilled);
     }
 
     public function countDueCyclesBetween(Carbon $periodStart, Carbon $periodEnd): int
